@@ -21,3 +21,5 @@ if __name__ == "__main__":
     myDeformSim.preprocess()
     myDeformSim.generate_PC()
     myDeformSim.MPMPytorch_deform()
+    myDeformSim.Mesh_reconstruction()
+    print("Successfully finish the deformation simulation!")

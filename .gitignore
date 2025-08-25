@@ -1,2 +1,4 @@
 data/
 **/MPM_output/
+dev/
+*.obj

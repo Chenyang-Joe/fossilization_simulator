@@ -9,6 +9,9 @@ from mpm_pytorch import MPMSolver, set_boundary_conditions, get_constitutive
 from functools import partial
 from .MPMPytorch_tools import *
 import tqdm
+import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
+from .reconstruction import *
 
 
 class SimulatorDeform:
@@ -19,7 +22,8 @@ class SimulatorDeform:
         self.config_json = config_json
         self.model_path = config_json["model_path"]
         self.faces_limitation = int(config_json.get("faces_limitation", None))
-        self.mesh = None 
+        self.vanilla_mesh = None 
+        self.final_mesh = None
         self.PC_before = None
         self.PC_after = None
         self.grid_res = int(config_json["grid_res"])
@@ -28,21 +32,21 @@ class SimulatorDeform:
 
     def load_raw_mesh(self):
         print("Loading raw mesh")
-        self.mesh = trimesh.load(self.model_path)
-        print(f"#Vertices: {len(self.mesh.vertices)}")
-        print(f"#Faces: {len(self.mesh.faces)}")
+        self.vanilla_mesh = trimesh.load(self.model_path)
+        print(f"#Vertices: {len(self.vanilla_mesh.vertices)}")
+        print(f"#Faces: {len(self.vanilla_mesh.faces)}")
 
 
     def downsampling(self):
         # downsampling if self.faces_limitation set
-        if self.faces_limitation and (self.faces_limitation <= len(self.mesh.faces)):
+        if self.faces_limitation and (self.faces_limitation <= len(self.vanilla_mesh.faces)):
             print(f"Downsampling to #Faces {self.faces_limitation}")
             o3d_mesh = o3d.geometry.TriangleMesh(
-                o3d.utility.Vector3dVector(self.mesh.vertices),
-                o3d.utility.Vector3iVector(self.mesh.faces)
+                o3d.utility.Vector3dVector(self.vanilla_mesh.vertices),
+                o3d.utility.Vector3iVector(self.vanilla_mesh.faces)
             )
             simplified = o3d_mesh.simplify_quadric_decimation(target_number_of_triangles=self.faces_limitation)
-            self.mesh = trimesh.Trimesh(
+            self.vanilla_mesh = trimesh.Trimesh(
                 vertices=np.asarray(simplified.vertices),
                 faces=np.asarray(simplified.triangles)
             )
@@ -51,28 +55,28 @@ class SimulatorDeform:
 
     def rescale(self):
         print("Rescaling")
-        vs = np.asarray(self.mesh.vertices)
+        vs = np.asarray(self.vanilla_mesh.vertices)
         vs -= vs.min(axis=0)
         vs /= vs.max()
-        self.mesh.vertices = vs
+        self.vanilla_mesh.vertices = vs
 
     def pruning(self, min_faces = 10, deep_pruning = True):
         print("Pruning")
         # delete all components with too few faces, so all inner points are deleted.
-        components = self.mesh.split(only_watertight=False)
+        components = self.vanilla_mesh.split(only_watertight=False)
         print(f"#Connected components: {len(components)}")
         filtered = [comp for comp in components if len(comp.faces) >= min_faces]
         if len(filtered) > 0:
-            self.mesh = trimesh.util.concatenate(filtered)
+            self.vanilla_mesh = trimesh.util.concatenate(filtered)
             print(f"Keep {len(filtered)} components")
         else:
             raise ValueError("All components have been filtered!")
 
         if deep_pruning:
             # Other typical pruning steps
-            self.mesh.remove_duplicate_faces()
-            self.mesh.remove_degenerate_faces()
-            self.mesh.remove_unreferenced_vertices()
+            self.vanilla_mesh.remove_duplicate_faces()
+            self.vanilla_mesh.remove_degenerate_faces()
+            self.vanilla_mesh.remove_unreferenced_vertices()
 
     def preprocess(self):
         print("Start preprocess")
@@ -80,6 +84,7 @@ class SimulatorDeform:
         self.downsampling()
         self.pruning()
         self.rescale()
+        self.vanilla_mesh.export("./dev/vanilla_mesh.obj")
         print("Done preprocess\n")
 
 
@@ -92,13 +97,13 @@ class SimulatorDeform:
         X, Y, Z = np.meshgrid(x, y, z, indexing='ij')
         grid_points = np.vstack([X.ravel(), Y.ravel(), Z.ravel()]).T
 
-        self.mesh.ray = RayMeshIntersector(self.mesh)
-        if isinstance(self.mesh.ray, RayMeshIntersector):
+        self.vanilla_mesh.ray = RayMeshIntersector(self.vanilla_mesh)
+        if isinstance(self.vanilla_mesh.ray, RayMeshIntersector):
             print("Pyembree acceleration turned on")
         else:
             print("Pyembree acceleartion did not turn on")
 
-        inside = self.mesh.contains(grid_points)
+        inside = self.vanilla_mesh.contains(grid_points)
         points_inside = grid_points[inside]
         self.PC_before = trimesh.points.PointCloud(points_inside)
         print(f"Points contained:{len(points_inside)}/{inside.shape[0]}\n")
@@ -129,7 +134,7 @@ class SimulatorDeform:
         self.frames = []
 
 
-    def to_pytorch_PC(self):
+    def PC_to_pytorch_PC(self):
         print("Converting pc to pytorch format")
         vs_PC = self.PC_before.vertices
         self.pytorch_PC = torch.tensor(vs_PC, dtype=torch.float32)
@@ -137,6 +142,12 @@ class SimulatorDeform:
         self.pytorch_PC = (self.pytorch_PC - center_tensor) * self.scale_factor + center_tensor
         self.pytorch_PC = self.pytorch_PC.to(self.device)
         self.n_particles = self.pytorch_PC.shape[0]
+
+    def pytorch_PC_to_PC(self):
+        center_tensor = torch.tensor(self.center, dtype=torch.float32, device = self.device)
+        self.MPMPC_result = (self.MPMPC_result - center_tensor) / self.scale_factor + center_tensor
+        v = self.MPMPC_result.cpu().numpy()
+        self.PC_after = trimesh.points.PointCloud(v)
 
 
 
@@ -217,6 +228,7 @@ class SimulatorDeform:
         select1 = select_particles(self.pytorch_PC, point1, direction1)
         select2 = select_particles(self.pytorch_PC, point2, direction2)
         select3 = select_particles(self.pytorch_PC, point3, direction3)
+        self.export_MPMPytorch_PC(self.pytorch_PC, save_path="./dev/MPMPC_before.obj")
         self.deform_config_list.append({"select":select1
                                         ,"factor":factor1
                                         ,"direction":direction1})
@@ -229,6 +241,50 @@ class SimulatorDeform:
 
         for deform_config in self.deform_config_list:
             self.add_pre_particle_process_function(deform_config)
+
+        animate_config = self.MPMPytorch_config.get("animate_info", False)
+        if animate_config:
+            print("Animation is enabled")
+            self.animate = True
+            self.gif_save_dir = animate_config.get("gif_save_dir", self.model_path.split(".")[0] + "MPM_animate.gif")
+            self.sample_rate = animate_config.get("sample_rate", 30)
+        else:
+            self.animate = False
+            print("Animation is disabled")
+
+
+
+    def save_animation(self):
+        new_frames = self.frames[::self.sample_rate]
+
+        s = 20
+        c = 'blue'
+        fps = 10
+
+        print(f"Rendering to {self.gif_save_dir}...")
+        size = [1, 1, 1]
+        xlim = [self.center[0] - size[0] / 2, self.center[0] + size[0] / 2]
+        ylim = [self.center[1] - size[1] / 2, self.center[1] + size[1] / 2]
+        zlim = [self.center[2] - size[2] / 2, self.center[2] + size[2] / 2]
+        fig = plt.figure()
+        ax = fig.add_subplot(111, projection='3d')
+        scat = ax.scatter([], [], [], s=s)
+        ax.set_xlim(xlim)
+        ax.set_ylim(ylim)  
+        ax.set_zlim(zlim)
+        def update(frame_idx):
+            print(f"updating the {frame_idx}/{len(new_frames)} frame")
+            ax.cla()
+            ax.set_xlim(xlim)
+            ax.set_ylim(ylim)
+            ax.set_zlim(zlim)
+            scat = ax.scatter(new_frames[frame_idx][:, 0], new_frames[frame_idx][:, 1], new_frames[frame_idx][:, 2], s=s, c=c)
+            ax.set_title(f"Frame {frame_idx * self.sample_rate}")
+            return scat
+        ani = FuncAnimation(fig, update, frames=len(new_frames), blit=False)
+        ani.save(self.gif_save_dir, writer='pillow', fps=fps)
+        plt.close()
+
 
     def run_simulation(self):
         x = self.pytorch_PC
@@ -249,15 +305,47 @@ class SimulatorDeform:
 
         self.export_MPMPytorch_PC(x)
 
-        PC_result = x.clone()
-        v = PC_result.cpu().numpy()
-        self.PC_after = trimesh.points.PointCloud(v)
+        self.MPMPC_result = x.clone()
+        self.export_MPMPytorch_PC(self.MPMPC_result, save_path="./dev/MPMPC_after.obj")
 
+
+        if self.animate:
+            self.save_animation()
 
     def MPMPytorch_deform(self):
         self.MPMPytorch_init()
-        self.to_pytorch_PC()
+        self.PC_to_pytorch_PC()
         self.setup_MPMSolver()
         self.load_deform_config()
         self.run_simulation()
+        self.pytorch_PC_to_PC()
+
+    def Mesh_reconstruction(self):
+        print("Start mesh reconstruction")
+        reconstruction_config = self.config_json.get("reconstruction_config", None)
+        if reconstruction_config:
+            method = reconstruction_config.get("method", "IDW")
+            num_neighbors = reconstruction_config.get("num_neighbors", 100)
+            search_radius = reconstruction_config.get("search_radius", 0.2)
+        else:
+            method = "IDW"
+            num_neighbors = 100
+            search_radius = 0.2
+
+
+        print("Convert point cloud to mesh")
+        v_before = np.asarray(self.PC_before.vertices)
+        v_after = np.asarray(self.PC_after.vertices)
+        v_vanilla = np.asarray(self.vanilla_mesh.vertices)
+
+        print("Mesh bounding box extents: ", self.vanilla_mesh.bounding_box.extents)
+        print("Point Cloud before deformation bounding box extents: ", self.PC_before.bounding_box.extents)
+        print("Point Cloud after deformation bounding box extents: ",self.PC_after.bounding_box.extents)
+
+        idx_results, distances_results = mesh_relation(v_vanilla, v_before, num=num_neighbors, rng=search_radius)
+        v_deformed = restore_mesh(v_vanilla, idx_results, distances_results, v_before, v_after, method = method)
+        self.final_mesh = trimesh.Trimesh(vertices=v_deformed, faces=self.vanilla_mesh.faces)
+        self.final_mesh.export(self.model_path.split(".")[0] + "_deformed.obj")
+        print(f"Save deformed mesh to {self.model_path.split('.')[0] + '_deformed.obj'}")
+        print("Done mesh reconstruction\n")
 

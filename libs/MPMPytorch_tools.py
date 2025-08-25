@@ -8,3 +8,5 @@ def select_particles(particles, point, normal):
     dot = torch.matmul(diff, normal)  # (N,)
     
     return dot < 0  # left side of the plane (negative dot product)
+
+
