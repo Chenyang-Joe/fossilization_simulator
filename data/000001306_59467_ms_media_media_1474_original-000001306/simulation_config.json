@@ -1,0 +1,25 @@
+{
+    "executable": "E:\\fossilization_simulator_FrBEM\\bin\\FractureBEM.exe",
+    "input-file": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\59467_ms_media_media_1474_original-000001306_preprocessed.obj",
+    "boundary-condition": {
+        "1": "fixed",
+        "2": "-0.000334 0.000131 0.004987"
+    },
+    "remesh": "1000",
+    "offset": "3",
+    "max-cracks": "6",
+    "steps": "30",
+    "res-mesh": "0.010",
+    "res-grid": "0.0005",
+    "youngs-modulus": "3100e6",
+    "poisson-ratio": "0.327",
+    "density": "1200",
+    "strength": "76e6",
+    "toughness": "1e5",
+    "compressive": "2",
+    "out": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\_results\\59467_ms_media_media_1474_original-000001306_preprocessed_mat",
+    "no-si": true,
+    "material": {
+        "vdb": "E:\\fossilization_simulator_FrBEM\\data\\config_folder\\mat_grains.vdb 4e5 1e-4 1"
+    }
+}

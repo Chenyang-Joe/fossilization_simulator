@@ -1,0 +1,47 @@
+{
+    "common": {
+        "model_path": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\59467_ms_media_media_1474_original-000001306.ply",
+        "faces_limitation": 20000.0,
+        "rescale_factor": 0.2,
+        "region_proj_direction": "0.4983018640877292 0.08565812991853972 -0.8627618078157799",
+        "force_magnitude": 0.005
+    },
+    "simulation": {
+        "executable": "E:\\fossilization_simulator_FrBEM\\bin\\FractureBEM.exe",
+        "input-file": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\MESHNAME.obj",
+        "boundary-condition": {},
+        "remesh": "1000",
+        "offset": "3",
+        "max-cracks": "6",
+        "steps": "30",
+        "res-mesh": "0.010",
+        "res-grid": "0.0005",
+        "youngs-modulus": "3100e6",
+        "poisson-ratio": "0.327",
+        "density": "1200",
+        "strength": "76e6",
+        "toughness": "1e5",
+        "compressive": "2",
+        "out": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\_results\\MESHNAME_mat",
+        "no-si": true,
+        "material": {
+            "vdb": "E:\\fossilization_simulator_FrBEM\\data\\config_folder\\mat_grains.vdb 4e5 1e-4 1"
+        }
+    },
+    "visualization": {
+        "executable": "E:\\fossilization_simulator_FrBEM\\bin\\FractureBEM_vis.exe",
+        "input": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\_results\\MESHNAME_mat",
+        "output": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\_view\\MESHNAME_mat_matspc",
+        "max-cracks": "31",
+        "steps": "31",
+        "res-mesh": "0.010",
+        "vdb-qual": "0.001",
+        "vis-qual": "5e-11",
+        "post-qual": "1e-12",
+        "vis-obj": true,
+        "vis-close": true,
+        "segment-last": "1",
+        "segment-files": true,
+        "vis-no-disp": true
+    }
+}

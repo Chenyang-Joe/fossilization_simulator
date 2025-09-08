@@ -1,0 +1,62 @@
+{
+    "model_path" : "/local_data/cx2219/fossilization_simulator_MPMdeform/data/jiggled_example/",
+    "save_folder" : "/local_data/cx2219/fossilization_simulator_MPMdeform/data/deformed_results/",
+    "faces_limitation" : 2e4,
+    "grid_res" : 100,
+
+    "MPMPytorch_config" : {
+        "elasticity_type" : "CorotatedElasticity",
+        "plasticity_type" : "DruckerPragerPlasticity",
+        "scale_factor" : 0.6,
+        "num_frames" : 50,
+        "steps_per_frame" : 10,
+        "initial_velocity" : "0.0 0.0 0.0",
+        "center" : "0.5 0.5 0.5",
+        "device" : "cuda:1",
+    
+
+        "animate_info" : {
+            "animation_gif" : true,
+            "gif_save_dir" : "/local_data/cx2219/fossilization_simulator_MPMdeform/data/MPM_animate.gif",
+            "sample_rate" :5
+        },
+
+        "force_info" : {
+            "major_force" : {
+                "radius" : 0.2,
+                "force_magnitude" : 0.8,
+                "disk_shift" : 0.1
+            },
+
+            "minor_forces" : [
+                {
+                    "radius" : 0.1,
+                    "force_magnitude" : 0.5,
+                    "disk_shift" : 0.1,
+                    "num": 2
+                },
+                {
+                    "radius" : 0.02,
+                    "force_magnitude" : 1,
+                    "disk_shift" : 0.1,
+                    "num": 10
+                }
+
+            ]
+
+
+
+
+        }
+
+
+
+    },
+
+    "reconstruction_config" : {
+        "method" : "IDW",
+        "num_neighbors" : 100,
+        "search_radius" : 0.2
+    }
+
+}

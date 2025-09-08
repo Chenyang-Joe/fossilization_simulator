@@ -68,3 +68,9 @@ After running the script, the simulation results will be processed and output fi
 ## Notes
 - Ensure that you have CUDA installed and configured if you want to leverage GPU acceleration.
 - For additional configurations, refer to the JSON files in the `examples` directory.
+
+
+
+## Todo:
+- output json as a record, including force direction.
+- Add feature to deform fragments.

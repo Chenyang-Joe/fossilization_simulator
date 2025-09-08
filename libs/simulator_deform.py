@@ -12,6 +12,10 @@ import tqdm
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from .reconstruction import *
+import math
+import gc
+import torch
+import os
 
 
 class SimulatorDeform:
@@ -21,6 +25,9 @@ class SimulatorDeform:
         """
         self.config_json = config_json
         self.model_path = config_json["model_path"]
+        self.save_folder = config_json["save_folder"]
+        if not os.path.exists(self.save_folder):
+            os.makedirs(self.save_folder)
         self.faces_limitation = int(config_json.get("faces_limitation", None))
         self.vanilla_mesh = None 
         self.final_mesh = None
@@ -28,6 +35,7 @@ class SimulatorDeform:
         self.PC_after = None
         self.grid_res = int(config_json["grid_res"])
         self.MPMPytorch_config = config_json["MPMPytorch_config"]
+    
 
 
     def load_raw_mesh(self):
@@ -70,7 +78,8 @@ class SimulatorDeform:
             self.vanilla_mesh = trimesh.util.concatenate(filtered)
             print(f"Keep {len(filtered)} components")
         else:
-            raise ValueError("All components have been filtered!")
+            print("All components have been filtered!")
+            # raise ValueError("All components have been filtered!")
 
         if deep_pruning:
             # Other typical pruning steps
@@ -84,7 +93,7 @@ class SimulatorDeform:
         self.downsampling()
         self.pruning()
         self.rescale()
-        self.vanilla_mesh.export("./dev/vanilla_mesh.obj")
+        # self.vanilla_mesh.export("./dev/vanilla_mesh.obj")
         print("Done preprocess\n")
 
 
@@ -193,8 +202,73 @@ class SimulatorDeform:
             )
         )
         self.num_pre_particle_process_function += 1
-        print("Added a new pre_particle_process_function")
-        print(f"The num of pre_particle_process_function is {self.num_pre_particle_process_function}")
+        # print("Added a new pre_particle_process_function")
+        # print(f"The num of pre_particle_process_function is {self.num_pre_particle_process_function}")
+
+    def generate_random_direction(self): # use np.random
+        # This function generates a random unit vector in 3D space.
+        # It uses spherical coordinates to ensure uniform distribution over the sphere.
+        # Because dA = \sin\theta \, d\theta \, d\phi = dz \times d\phi, which is uniformly sampled by changing \z and \phi.
+        z = 2.0 * np.random.random() - 1.0          # uniform in [-1, 1]
+        phi = 2.0 * math.pi * np.random.random()    # uniform in [0, 2π)
+        r = math.sqrt(1.0 - z*z)
+        x = r * math.cos(phi)
+        y = r * math.sin(phi)
+        
+        return np.array([x, y, z])               # already unit length
+
+    def select_region(self):
+        pc_before_pytorch = self.pytorch_PC.clone()
+        pc_before = pc_before_pytorch.cpu().numpy()
+        mesh_rescaled = self.vanilla_mesh.copy()
+        mesh_rescaled.vertices = (mesh_rescaled.vertices - self.center) * self.scale_factor + self.center
+
+        force_config = self.MPMPytorch_config["force_info"]
+
+        # major force
+        major_force_config = force_config["major_force"]
+        force_direction_major = major_force_config.get("region_proj_direction", None) # pointing from the object center
+        if not force_direction_major:
+            force_direction_major = self.generate_random_direction()
+        else:
+            force_direction_major = force_direction_major/np.linalg.norm(force_direction_major)
+        print("Major force direction: ", force_direction_major)
+        radius_major = major_force_config.get("radius", 0.2)
+        force_magnitude_major = major_force_config.get("force_magnitude", 2)
+        max_shift_major = major_force_config.get("disk_shift", 0.1)
+        selection_major = select_particles_surface(
+            pc_before,
+            mesh_rescaled,
+            force_direction_major,
+            radius_major,
+            max_shift_major,
+            self.grid_res
+            ) 
+        self.deform_config_list.append({"select":selection_major
+                                        ,"factor":force_magnitude_major
+                                        ,"direction":-1 * force_direction_major})
+
+        # minor force
+        minor_force_configs = force_config.get("minor_forces", None)
+        if minor_force_configs:
+            for minor_force_config in minor_force_configs:
+                radius_minor = minor_force_config.get("radius", 0.1)
+                force_magnitude_minor = minor_force_config.get("force_magnitude", 0.5)
+                num_minor = minor_force_config.get("num", 1)
+                max_shift_minor = minor_force_config.get("disk_shift", 0.1)
+                for i in range(num_minor):
+                    force_direction_minor = self.generate_random_direction()
+                    selection_minor= select_particles_surface(
+                    pc_before,
+                    mesh_rescaled,
+                    force_direction_minor,
+                    radius_minor,
+                    max_shift_minor,
+                    self.grid_res
+                    ) 
+                    self.deform_config_list.append({"select":selection_minor
+                                                    ,"factor":force_magnitude_minor
+                                                    ,"direction":-1 * force_direction_minor})
 
 
     def load_deform_config(self):
@@ -213,31 +287,34 @@ class SimulatorDeform:
         print(f"z from {z_min} to {z_max}")
 
 
-        # Another function should generate these info randomly.
-        # This function should switch to load these info generated.
-        # Also evaluate vis for output.
-        point1 = [0.3, 0.4, 0.4]
-        direction1 = [1, 0, 0.5]
-        factor1 = 1
-        point2 = [0.4, 0.4, 0.4]
-        direction2 = [0, -1, 0.]
-        factor2 = 1
-        point3 = [0.4, 0.4, 0.6]
-        direction3 = [0, 0.3, -1]
-        factor3 = 1
-        select1 = select_particles(self.pytorch_PC, point1, direction1)
-        select2 = select_particles(self.pytorch_PC, point2, direction2)
-        select3 = select_particles(self.pytorch_PC, point3, direction3)
-        self.export_MPMPytorch_PC(self.pytorch_PC, save_path="./dev/MPMPC_before.obj")
-        self.deform_config_list.append({"select":select1
-                                        ,"factor":factor1
-                                        ,"direction":direction1})
-        self.deform_config_list.append({"select":select2
-                                        ,"factor":factor2
-                                        ,"direction":direction2})
-        self.deform_config_list.append({"select":select3
-                                        ,"factor":factor3
-                                        ,"direction":direction3})
+        # Manually select points, bulkly selection
+        # point1 = [0.3, 0.4, 0.4]
+        # direction1 = [1, 0, 0.5]
+        # factor1 = 1
+        # point2 = [0.4, 0.4, 0.4]
+        # direction2 = [0, -1, 0.]
+        # factor2 = 1
+        # point3 = [0.4, 0.4, 0.6]
+        # direction3 = [0, 0.3, -1]
+        # factor3 = 1
+        # select1 = select_particles_bulk(self.pytorch_PC, point1, direction1)
+        # select2 = select_particles_bulk(self.pytorch_PC, point2, direction2)
+        # select3 = select_particles_bulk(self.pytorch_PC, point3, direction3)
+        # self.export_MPMPytorch_PC(self.pytorch_PC, save_path="./dev/MPMPC_before.obj")
+        # self.deform_config_list.append({"select":select1
+        #                                 ,"factor":factor1
+        #                                 ,"direction":direction1})
+        # self.deform_config_list.append({"select":select2
+        #                                 ,"factor":factor2
+        #                                 ,"direction":direction2})
+        # self.deform_config_list.append({"select":select3
+        #                                 ,"factor":factor3
+        #                                 ,"direction":direction3})
+
+        self.select_region()
+
+
+
 
         for deform_config in self.deform_config_list:
             self.add_pre_particle_process_function(deform_config)
@@ -306,7 +383,7 @@ class SimulatorDeform:
         self.export_MPMPytorch_PC(x)
 
         self.MPMPC_result = x.clone()
-        self.export_MPMPytorch_PC(self.MPMPC_result, save_path="./dev/MPMPC_after.obj")
+        # self.export_MPMPytorch_PC(self.MPMPC_result, save_path="./dev/MPMPC_after.obj")
 
 
         if self.animate:
@@ -345,7 +422,21 @@ class SimulatorDeform:
         idx_results, distances_results = mesh_relation(v_vanilla, v_before, num=num_neighbors, rng=search_radius)
         v_deformed = restore_mesh(v_vanilla, idx_results, distances_results, v_before, v_after, method = method)
         self.final_mesh = trimesh.Trimesh(vertices=v_deformed, faces=self.vanilla_mesh.faces)
-        self.final_mesh.export(self.model_path.split(".")[0] + "_deformed.obj")
-        print(f"Save deformed mesh to {self.model_path.split('.')[0] + '_deformed.obj'}")
+        save_name = os.path.join(self.save_folder, self.model_path.split("/")[-1].split(".")[0] + "_deformed.obj")
+        self.final_mesh.export(save_name)
+        print(f"Save deformed mesh to {save_name}")
         print("Done mesh reconstruction\n")
+    
+    def clean_up(self):
+        """
+        Free up GPU memory and clear references to large objects.
+        """
+        attrs = [
+            'pytorch_PC', 'MPMPC_result', 'mpm_solver', 'elasticity', 'plasticity', 'frames', 'final_mesh', 'PC_before', 'PC_after', 'vanilla_mesh'
+        ]
+        for attr in attrs:
+            if hasattr(self, attr):
+                delattr(self, attr)
+        torch.cuda.empty_cache()
+        gc.collect()
 

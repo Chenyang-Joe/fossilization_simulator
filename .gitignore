@@ -1,4 +1,3 @@
-data/
-**/MPM_output/
-dev/
 *.obj
+*.ply
+*.stl

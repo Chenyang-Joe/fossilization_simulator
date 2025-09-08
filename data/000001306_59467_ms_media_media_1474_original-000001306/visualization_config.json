@@ -1,0 +1,16 @@
+{
+    "executable": "E:\\fossilization_simulator_FrBEM\\bin\\FractureBEM_vis.exe",
+    "input": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\_results\\59467_ms_media_media_1474_original-000001306_preprocessed_mat",
+    "output": "D:\\fossilization\\test_result\\000001306_59467_ms_media_media_1474_original-000001306\\_view\\59467_ms_media_media_1474_original-000001306_preprocessed_mat_matspc",
+    "max-cracks": "9",
+    "steps": "9",
+    "res-mesh": "0.010",
+    "vdb-qual": "0.001",
+    "vis-qual": "5e-11",
+    "post-qual": "1e-12",
+    "vis-obj": true,
+    "vis-close": true,
+    "segment-last": "1",
+    "segment-files": true,
+    "vis-no-disp": true
+}

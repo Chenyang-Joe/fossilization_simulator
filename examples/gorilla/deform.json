@@ -1,5 +1,6 @@
 {
     "model_path" : "examples/gorilla/gorilla_10000.obj",
+    "save_folder" : "examples/gorilla/",
     "faces_limitation" : 2e4,
     "grid_res" : 100,
 
@@ -11,13 +12,45 @@
         "steps_per_frame" : 10,
         "initial_velocity" : "0.0 0.0 0.0",
         "center" : "0.5 0.5 0.5",
+        "device" : "cuda:1",
     
 
         "animate_info" : {
             "animation_gif" : true,
             "gif_save_dir" : "examples/gorilla/MPM_animate.gif",
-            "sample_rate" :30
+            "sample_rate" :5
+        },
+
+        "force_info" : {
+            "major_force" : {
+                "radius" : 0.2,
+                "force_magnitude" : 0.8,
+                "disk_shift" : 0.1
+            },
+
+            "minor_forces" : [
+                {
+                    "radius" : 0.1,
+                    "force_magnitude" : 0.5,
+                    "disk_shift" : 0.1,
+                    "num": 2
+                },
+                {
+                    "radius" : 0.02,
+                    "force_magnitude" : 1,
+                    "disk_shift" : 0.1,
+                    "num": 10
+                }
+
+            ]
+
+
+
+
         }
+
+
+
     },
 
     "reconstruction_config" : {
